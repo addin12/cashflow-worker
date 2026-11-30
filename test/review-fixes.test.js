@@ -122,3 +122,22 @@ describe('the pay month a row is counted in (cached monthly totals)', () => {
     expect(payMonthLabels('2026-10-30', 1)).toEqual(['2026-10', '2026-12']);
   });
 });
+
+describe('the push problem the owner sees', () => {
+  const SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, owner: 'Me' };
+  const cfg = { owner_name: 'Me', push_devices: JSON.stringify([SUB]) };
+  const pushWith = (status) => ({ site: 'https://site.example', send: async (subs) => subs.map((s) => ({ endpoint: s.endpoint, status })) });
+
+  it('a refused push is written to Config push_status, and the next send that works clears it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await deliver(db, cfg, pushWith(403), { title: 'T', body: 'B' });
+    expect(get('push_status')).toMatch(/fcm\.googleapis\.com 403$/);
+    expect(get('push_status')).not.toContain('abc'); // the phone's own address is not stored
+    await deliver(db, cfg, pushWith(201), { title: 'T', body: 'B' });
+    expect(get('push_status')).toBe('');
+  });
+  it('a send that works and finds nothing to clear writes nothing', async () => {
+    await deliver(db, cfg, pushWith(201), { title: 'T', body: 'B' });
+    expect(get('push_status')).toBeUndefined();
+  });
+});

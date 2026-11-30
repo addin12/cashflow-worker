@@ -131,6 +131,7 @@ CONFIG_KEYS.push(
 // put anywhere else moves every later key onto the wrong row (the sync read "archived" from another row and stopped).
 CONFIG_KEYS.push(
   { key: 'cat_cash', name: 'CFG_CAT_CASH', note: 'Category for cash withdrawals (Tarik Tunai)' },
+  { key: 'push_status', name: 'CFG_PUSH_STATUS', note: 'The last problem sending a phone notification (empty = none; written by the Worker, cleared by the next send that works)' },
 );
 
 export const STATUS = ['pending', 'approved', 'ignored'];

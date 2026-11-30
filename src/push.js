@@ -36,7 +36,13 @@ export async function deliver(db, cfg, push, notice, { event = '', only = '' } =
   if (!to.length) return { sent: 0, skipped: true };
   const results = await push.send(to.slice(0, 10).map((d) => ({ endpoint: d.endpoint, keys: d.keys })), notice);
   // A refused push (a changed key, an overloaded service) must leave a trace: the alerts are push-only. 404 and 410 are normal (the phone is gone).
-  for (const r of results) if (!(r.status >= 200 && r.status < 300) && r.status !== 404 && r.status !== 410) console.error(`push: ${new URL(r.endpoint).host} answered ${r.status || 'nothing'}`);
+  const refused = results.filter((r) => !(r.status >= 200 && r.status < 300) && r.status !== 404 && r.status !== 410);
+  for (const r of refused) console.error(`push: ${new URL(r.endpoint).host} answered ${r.status || 'nothing'}`);
+  // The owner's Cek screen shows the last problem (Config push_status); the next send that works takes it away.
+  const problem = refused.length ? `${new Date().toISOString().slice(0, 16).replace('T', ' ')} ${new URL(refused[0].endpoint).host} ${refused[0].status || 'no answer'}` : '';
+  const worked = results.some((r) => r.status >= 200 && r.status < 300);
+  const was = problem || !worked ? '' : String(((await db.prepare("SELECT value FROM config WHERE key = 'push_status'").first()) || {}).value || '');
+  if (problem || was) await db.batch([put(db, 'push_status', problem), put(db, 'data_stamp', String(Date.now()))]);
   const gone = new Set(results.filter((r) => r.status === 404 || r.status === 410).map((r) => r.endpoint));
   if (gone.size) { // read the list again: a phone may have joined meanwhile
     const now = (await db.prepare("SELECT value FROM config WHERE key = 'push_devices'").first()) || { value: '[]' };

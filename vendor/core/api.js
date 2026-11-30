@@ -258,6 +258,7 @@ export function createApi(store, env) {
         connections: store.read(TABS.connections).map((x) => ({ gmail: x.gmail, last_sync: x.last_sync, last_status: x.last_status })),
         // Accounts whose sync has stopped (its trigger is gone): who, which account, for how many hours.
         staleSync: staleSyncs(store.read(TABS.connections), now()).map((s) => ({ ...s, who: (memberOf(s.gmail) || {}).name || '' })),
+        pushProblem: isOwner() ? String(store.config('push_status') || '') : '', // a problem sending phone notifications (the owner hears them)
         pendingCount: rows().filter((r) => r.status === 'pending').length,
         rules: store.read(TABS.rules).map((r) => ({ pattern: r.pattern, category: r.category })), // for typing a transaction as a sentence
         usual: usualEntries(rows(), { today: now() }),
