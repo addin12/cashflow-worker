@@ -41,6 +41,8 @@ export function cutFor(method, args = {}, part = '', at = new Date(), payday = 2
 
 // Methods that look further back than the main window (budget suggestions, recurring bills, the settings screen).
 const WIDE = new Set(['settings', 'saveBudgets', 'saveConfig']);
+// Methods that change what the calendar holds (which payees count as subscriptions): both feeds are built again at once, the daily 09:00 job would only do it tomorrow.
+const FEED_METHODS = new Set(['setSubscription', 'hideRecurring', 'unhideRecurring']);
 // Methods that read the e-mail log (new accounts the mail mentions, unreadable mail).
 const NEEDS_LOG = new Set(['review', 'bootstrap', 'init']);
 
@@ -51,6 +53,7 @@ export async function run(env, method, args, { part, email = '', now = () => jak
   const unit = await openUnit(env.DB, cutFor(method, args || {}, part, now()), { rules: true, inbox: NEEDS_LOG.has(method), now, who: (cfg) => personFor(cfg, email), push: pushOf(env) });
   if (method === 'ask') return { result: await askWithHelp({ call: (name, a) => unit.call(name, a), ai: env.AI }, String((args || {}).text || '').slice(0, 200)), written: { statements: 0 } }; // the rules first, the free AI only for what they cannot read
   const { result, written } = await unit.call(method, args);
+  if (FEED_METHODS.has(method) && env.SYNC_QUEUE) await env.SYNC_QUEUE.sendBatch([{ body: { feed: 'owner' } }, { body: { feed: 'partner' } }]).catch(() => { /* saved anyway: the 09:00 job builds the feeds */ });
   return { result, written };
 }
 

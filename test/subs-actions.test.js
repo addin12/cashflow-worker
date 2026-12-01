@@ -43,6 +43,24 @@ describe('subscriptions', () => {
     expect((await bills()).recurring.items.find((i) => i.key === item.key)).toBeDefined();
   });
 
+  it('a change of what counts as a subscription builds both calendar feeds again at once; other changes do not', async () => {
+    const sent = [];
+    const withQueue = () => ({ ...env(), SYNC_QUEUE: { sendBatch: async (list) => { sent.push(...list.map((m) => m.body)); } } });
+    const item = (await bills()).recurring.items[0];
+    await run(withQueue(), 'markRecurring', { name: item.name, mark: 'stop' }, { email: '' });
+    expect(sent).toEqual([]);
+    await run(withQueue(), 'setSubscription', { name: item.name, mode: 'no' }, { email: '' });
+    await run(withQueue(), 'unhideRecurring', { name: item.name }, { email: '' });
+    expect(sent).toEqual([{ feed: 'owner' }, { feed: 'partner' }, { feed: 'owner' }, { feed: 'partner' }]);
+  });
+
+  it('a queue that fails does not fail the change', async () => {
+    const item = (await bills()).recurring.items[0];
+    const broken = { ...env(), SYNC_QUEUE: { sendBatch: async () => { throw new Error('queue down'); } } };
+    await run(broken, 'hideRecurring', { name: item.name }, { email: '' });
+    expect((await bills()).recurring.items.find((i) => i.key === item.key)).toBeUndefined();
+  });
+
   it('a mark of one subscription does not touch another', async () => {
     const [a, b] = (await bills()).recurring.items;
     await run(env(), 'markRecurring', { name: a.name, mark: 'stop' }, { email: '' });
