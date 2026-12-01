@@ -39,6 +39,15 @@ export const payee = (s) => String(s || '').toLowerCase().replace(/\d+/g, ' ').r
 // monthly dues still show once they repeat (the "monthly" rule).
 const REPEATING_CATEGORIES = /langganan|subscription|tagihan|utilitas|pulsa|internet/i;
 
+// A repeating pattern alone is weak evidence: the same stall or person paid about monthly is a habit, not a subscription. So the "monthly" rule needs more when the
+// charge is small (under MIN_MONTHLY) or the payee looks like a person: then it counts only in a category that is a bill by nature (subscriptions, bills, phone and
+// internet, dues, insurance, rent, instalments). A receipt that says "renews" and a repeating category are not affected.
+export const MIN_MONTHLY = 25000;
+const BILL_CATEGORIES = new RegExp(`${REPEATING_CATEGORIES.source}|iuran|\\bkas\\b|arisan|cicilan|angsuran|asuransi|premi|sewa|kost|kontrak`, 'i');
+const BUSINESS = /\b(pt|cv|toko|warung|kedai|resto|restoran|restaurant|cafe|kafe|kopi|coffee|bakery|bakso|mie|nasi|ayam|bebek|sate|soto|store|shop|mart|market|apotek|klinik|bengkel|laundry|salon|barber|studio|official|online|digital|premium|prepaid|pulsa|internet|cloud|music|video|tv|bank|pay|app|apps|plus|pro)\b/i;
+/** "UMAR ZULKIFLI": two or three plain words, no digits or marks, none of them a business word. */
+export const looksLikePerson = (name) => { const s = String(name || '').trim(); return /^[A-Za-z]{3,14}( [A-Za-z]{3,14}){1,2}$/.test(s) && !BUSINESS.test(s); };
+
 /**
  * @param {object[]} rows  Transactions
  * @param {{today: Date, skipCategories?: string[], hidden?: string[], start?: string}} opts  hidden: payee keys (see payee());
@@ -67,7 +76,8 @@ export function recurringCharges(rows, { today, skipCategories = [], hidden = []
     const similar = list.length >= 2 && Math.abs(last.amount - list[list.length - 2].amount) <= 0.1 * Math.max(last.amount, 1);
     const monthlyGap = (g) => g >= 25 && g <= 35;
     // Three charges a month apart stay monthly even when the price changed.
-    const monthly = (similar && gaps.length && monthlyGap(gaps[gaps.length - 1])) || (gaps.length >= 2 && gaps.slice(-2).every(monthlyGap));
+    const patternCounts = BILL_CATEGORIES.test(last.category || '') || (last.amount >= MIN_MONTHLY && !looksLikePerson(last.description));
+    const monthly = patternCounts && ((similar && gaps.length && monthlyGap(gaps[gaps.length - 1])) || (gaps.length >= 2 && gaps.slice(-2).every(monthlyGap)));
     let basis = '';
     let nextDate = '';
     if (renews) { basis = 'renews'; nextDate = renews; } else if (monthly) { basis = 'monthly'; nextDate = addMonth(last.date); } else if (REPEATING_CATEGORIES.test(last.category || '')) { basis = 'category'; nextDate = addMonth(last.date); }
