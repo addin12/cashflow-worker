@@ -7,7 +7,7 @@ import { cmp } from './order.js';
 //   category  one charge in a category that is repeating by nature (subscriptions, bills,
 //             phone & internet): expected again a month later, marked as a guess
 // A charge whose next date passed more than 45 days ago is treated as stopped. Payees the owner
-// marked "not a subscription" (Config recurring_hidden) are left out.
+// marked "not a subscription" (Config recurring_hidden) are left out. Payees marked "a subscription" (Config recurring_forced) always count: basis "marked".
 // Each item says what changed lately (`change`): 'up' (charged more than the time before),
 // 'moved' (charged to another account than the time before), 'late' (more than a week past its
 // date: stopped?) or 'new' (first charged in the last 40 days).
@@ -50,12 +50,13 @@ export const looksLikePerson = (name) => { const s = String(name || '').trim(); 
 
 /**
  * @param {object[]} rows  Transactions
- * @param {{today: Date, skipCategories?: string[], hidden?: string[], start?: string}} opts  hidden: payee keys (see payee());
+ * @param {{today: Date, skipCategories?: string[], hidden?: string[], forced?: string[], start?: string}} opts  hidden, forced: payee keys (see payee());
  *   start: the first day with data (nothing is "new" in the app's first 40 days)
  * @returns {{items: {key, name, amount, category, stream, lastDate, nextDate, basis, daysLeft, change, was}[], monthlyTotal: number}}
  */
-export function recurringCharges(rows, { today, skipCategories = [], hidden = [], start = '' }) {
+export function recurringCharges(rows, { today, skipCategories = [], hidden = [], forced = [], start = '' }) {
   const hide = new Set(hidden.map(payee));
+  const force = new Set(forced.map(payee));
   const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   const skip = new Set(skipCategories);
   const out = rows.filter((r) => r.direction === 'out' && r.status !== 'ignored' && !skip.has(r.category) && !String(r.id).endsWith('_fee'))
@@ -69,18 +70,18 @@ export function recurringCharges(rows, { today, skipCategories = [], hidden = []
     groups.get(k).push(r);
   }
   const items = [];
-  for (const list of groups.values()) {
+  for (const [key, list] of groups) {
     const last = list[list.length - 1];
     const renews = renewsOn(last.details);
     const gaps = list.slice(1).map((r, i) => (toDay(r.date) - toDay(list[i].date)) / DAY);
     const similar = list.length >= 2 && Math.abs(last.amount - list[list.length - 2].amount) <= 0.1 * Math.max(last.amount, 1);
     const monthlyGap = (g) => g >= 25 && g <= 35;
     // Three charges a month apart stay monthly even when the price changed.
-    const patternCounts = BILL_CATEGORIES.test(last.category || '') || (last.amount >= MIN_MONTHLY && !looksLikePerson(last.description));
+    const patternCounts = force.has(key) || BILL_CATEGORIES.test(last.category || '') || (last.amount >= MIN_MONTHLY && !looksLikePerson(last.description));
     const monthly = patternCounts && ((similar && gaps.length && monthlyGap(gaps[gaps.length - 1])) || (gaps.length >= 2 && gaps.slice(-2).every(monthlyGap)));
     let basis = '';
     let nextDate = '';
-    if (renews) { basis = 'renews'; nextDate = renews; } else if (monthly) { basis = 'monthly'; nextDate = addMonth(last.date); } else if (REPEATING_CATEGORIES.test(last.category || '')) { basis = 'category'; nextDate = addMonth(last.date); }
+    if (renews) { basis = 'renews'; nextDate = renews; } else if (monthly) { basis = 'monthly'; nextDate = addMonth(last.date); } else if (REPEATING_CATEGORIES.test(last.category || '')) { basis = 'category'; nextDate = addMonth(last.date); } else if (force.has(key)) { basis = 'marked'; nextDate = addMonth(last.date); }
     if (!basis) continue;
     const next = toDay(nextDate);
     if (next < now - 45 * DAY) continue; // expected long ago and never came: stopped
@@ -91,7 +92,7 @@ export function recurringCharges(rows, { today, skipCategories = [], hidden = []
     const moved = prev && prev.stream && last.stream && prev.stream !== last.stream;
     const change = daysLeft < -7 ? 'late' : up ? 'up' : moved ? 'moved' : fresh ? 'new' : '';
     items.push({
-      key: payee(last.description), name: last.description, amount: last.amount, category: last.category || '', stream: last.stream || '',
+      key, name: last.description, amount: last.amount, category: last.category || '', stream: last.stream || '',
       lastDate: last.date, nextDate: iso(next), basis, daysLeft, change, ...(change === 'up' ? { was: prev.amount } : {}), ...(change === 'moved' ? { from: prev.stream } : {}),
     });
   }

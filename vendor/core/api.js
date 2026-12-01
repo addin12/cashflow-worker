@@ -100,7 +100,7 @@ export function createApi(store, env) {
   /** The budgets of one view: '' = Kita (everyone's spending), or a person's name (older rows have no scope: they are Kita's). */
   const budgetRows = (scope) => store.read(TABS.budgets).filter((b) => String(b.scope || '') === String(scope || ''));
   const recurring = (all) => {
-    const r = recurringCharges(all, { today: now(), skipCategories: fixedNames(), hidden: lines('recurring_hidden'), start: start() });
+    const r = recurringCharges(all, { today: now(), skipCategories: fixedNames(), hidden: lines('recurring_hidden'), forced: lines('recurring_forced'), start: start() });
     const known = new Set(r.items.map((i) => i.key));
     const yearly = yearlyItems(list('yearly_subs').filter((f) => !f.guess || YEARLY_WORDS.test(f.name)), all, { today: now(), hidden: lines('recurring_hidden') }).filter((i) => !known.has(i.key));
     if (!yearly.length) return r;
@@ -373,10 +373,25 @@ export function createApi(store, env) {
 
     /** "Not a subscription": that payee leaves the subscriptions card. */
     hideRecurring({ name }) {
+      if (!payee(name)) throw new Error('nothing to hide');
+      return this.setSubscription({ name, mode: 'no' });
+    },
+
+    /** "Is it a subscription?" for one payee: 'yes' always lists it (app and calendar), 'no' never does, '' leaves it to the app. */
+    setSubscription({ name, mode }) {
       const key = payee(name);
-      if (!key) throw new Error('nothing to hide');
-      store.setConfig('recurring_hidden', [...new Set([...lines('recurring_hidden'), key])].join('\n'));
+      if (!key) throw new Error('nothing to mark');
+      if (!['yes', 'no', ''].includes(mode)) throw new Error('mode must be yes, no or empty');
+      const put = (cfg, on) => store.setConfig(cfg, [...lines(cfg).filter((k) => k !== key), ...(on ? [key] : [])].join('\n'));
+      put('recurring_hidden', mode === 'no');
+      put('recurring_forced', mode === 'yes');
       return { ok: true };
+    },
+
+    /** What setSubscription set for one payee: 'yes', 'no' or '' (left to the app). */
+    subscriptionMode({ name }) {
+      const key = payee(name);
+      return { mode: lines('recurring_hidden').includes(key) ? 'no' : lines('recurring_forced').includes(key) ? 'yes' : '' };
     },
 
     /** Undo of hideRecurring. */
@@ -1288,5 +1303,5 @@ export const API_METHODS = [
   'saveAccounts', 'saveCategories', 'saveRules', 'saveBudgets', 'saveConfig', 'balanceCheck', 'syncNow', 'split', 'unsplit', 'sendSummary', 'saveGoals',
   'recordSalary', 'skipSalary', 'unskipSalary', 'hideRecurring', 'unhideRecurring', 'balanceCheckAll',
   'yearly', 'importStatement', 'undoImport', 'updateMany', 'tagih', 'owedSet', 'owedRemove', 'savePlans', 'saveAssets', 'markRecurring',
-  'setTagBudget', 'closeDay', 'reopenDay', 'spt', 'saveCards', 'scanYearly', 'pushTest', 'pushForget', 'connectMe', 'markClaim', 'saveHousehold', 'settleUp', 'undoSettlement', 'restoreBackup', 'applyRules', 'dismissEmail', 'linkTransfer', 'convertTopups',
+  'setTagBudget', 'closeDay', 'reopenDay', 'spt', 'saveCards', 'scanYearly', 'pushTest', 'pushForget', 'connectMe', 'markClaim', 'saveHousehold', 'settleUp', 'undoSettlement', 'restoreBackup', 'applyRules', 'dismissEmail', 'linkTransfer', 'convertTopups', 'setSubscription', 'subscriptionMode',
 ];
