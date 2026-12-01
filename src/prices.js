@@ -34,7 +34,7 @@ export async function refreshPrices(db, { get = defaultGet, now = Date.now, maxA
   return { updated, tried: due.length };
 }
 
-async function defaultGet(url) {
+export async function defaultGet(url) {
   const r = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.text();

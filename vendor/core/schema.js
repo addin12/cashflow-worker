@@ -132,6 +132,8 @@ CONFIG_KEYS.push(
 CONFIG_KEYS.push(
   { key: 'cat_cash', name: 'CFG_CAT_CASH', note: 'Category for cash withdrawals (Tarik Tunai)' },
   { key: 'push_status', name: 'CFG_PUSH_STATUS', note: 'The last problem sending a phone notification (empty = none; written by the Worker, cleared by the next send that works)' },
+  { key: 'fx_rates', name: 'CFG_FX_RATES', note: 'Rupiah per US dollar by date (JSON, written by the Worker each day, the last ~150 days)' },
+  { key: 'fx_status', name: 'CFG_FX_STATUS', note: 'The last exchange-rate run: the rate it found, or why it failed (written by the Worker)' },
 );
 
 export const STATUS = ['pending', 'approved', 'ignored'];

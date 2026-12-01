@@ -1066,6 +1066,7 @@ export function createApi(store, env) {
       const clean = input.map((a) => ({
         stream: String(a.stream || '').trim(), type: a.type, owner: a.owner || owner(), institution: String(a.institution || '').trim(),
         match_hint: String(a.match_hint || '').trim(), opening_balance: Number(a.opening_balance) || 0, notes: a.notes || '',
+        ...(a.currency === 'USD' ? { currency: 'USD' } : {}), // a dollar account: its value follows the exchange rate (src/core/fx.js)
       }));
       validateAccounts(clean);
       const used = new Set(rows().map((r) => r.stream).filter(Boolean));

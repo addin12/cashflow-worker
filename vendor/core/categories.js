@@ -54,6 +54,7 @@ export function validateAccounts(accounts) {
     if (!(a.type in counts)) errors.push(`account "${a.stream}": type must be Spending or Saving`);
     else counts[a.type] += 1;
     if (a.opening_balance != null && !Number.isFinite(Number(a.opening_balance))) errors.push(`account "${a.stream}": opening_balance is not a number`);
+    if (a.currency && a.currency !== 'USD') errors.push(`account "${a.stream}": currency must be empty (rupiah) or USD`);
   }
   if (counts.Spending > SLOTS.spending) errors.push(`at most ${SLOTS.spending} Spending accounts in v1 (got ${counts.Spending})`);
   if (counts.Saving > SLOTS.saving) errors.push(`at most ${SLOTS.saving} Saving accounts in v1 (got ${counts.Saving})`);

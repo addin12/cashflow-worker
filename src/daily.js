@@ -4,7 +4,9 @@
 //   morning  08:00 Jakarta  planned transactions that are due; phone notifications for bills tomorrow, claims, warranties and payday
 //   evening  21:00 Jakarta  "close the day" nudge, for whoever switched it on
 //   backup   Sunday 20:00 UTC (Monday 03:00 Jakarta)  every table as SQL into the R2 bucket, the newest 8 weeks kept (src/backup.js)
+//   fx       17:00 Jakarta  the dollar rate, and the exchange-rate adjustments of the accounts held in dollars (src/fx.js)
 import { TABLES, backupTable, pruneBackups } from './backup.js';
+import { runFx } from './fx.js';
 import { yearlyChunk } from './yearly.js';
 import { jakarta } from './clock.js';
 import { isPayday } from '../vendor/core/payday.js';
@@ -19,6 +21,7 @@ export const JOBS = [
   { name: 'morning', hour: 1, messages: [{ job: 'plans' }, { job: 'alerts' }] },
   { name: 'evening', hour: 14, messages: [{ job: 'close', who: 'owner' }, { job: 'close', who: 'partner' }] },
   { name: 'backup', hour: 20, weekday: 0, messages: [...TABLES.map((t) => ({ backup: t })), { backup: 'prune' }] }, // weekday: UTC, 0 = Sunday
+  { name: 'fx', hour: 10, messages: [{ job: 'fx' }] },
 ];
 
 const CATCH_UP_HOURS = 3; // the evening nudge is for the same Jakarta day up to 3 hours after its hour (14:00 UTC = 21:00 Jakarta)
@@ -67,6 +70,7 @@ const jakartaDay = (now) => { const w = new Date(now().getTime() + 7 * 3600000);
 
 /** One queue message of a daily job. Returns a short note of what it did. */
 export async function runJob(db, msg, { now = () => jakarta(), push = null, bucket = null, mail = null } = {}) {
+  if (msg.job === 'fx') return runFx(db, { push });
   if (msg.job === 'yearly') return yearlyChunk(db, mail, msg); // a batch of e-mails of "Cari langganan tahunan" (src/yearly.js)
   if (msg.backup) return msg.backup === 'prune' ? pruneBackups(bucket) : backupTable(db, bucket, msg.backup);
   if (msg.feed) return `feed ${msg.feed}: ${await buildFeed(db, msg.feed, { now })} events`;
