@@ -33,6 +33,13 @@ export function ratesFromYahoo(chart) {
   return out;
 }
 
+/** Rupiah per dollar by date, from the ECB's daily reference rates (api.frankfurter.dev). */
+export function ratesFromFrankfurter(j) {
+  const out = {};
+  for (const [d, v] of Object.entries((j && j.rates) || {})) { const x = Number(v && v.IDR); if (plausible(x)) out[d] = Math.round(x * 100) / 100; }
+  return out;
+}
+
 /** The accounts held in US dollars. */
 export async function usdAccounts(db) {
   return (await db.prepare('SELECT json FROM tabs WHERE tab = ?1').bind(TABS.accounts).all()).results.map((r) => JSON.parse(r.json)).filter((a) => a.currency === 'USD');
@@ -42,13 +49,17 @@ export async function usdAccounts(db) {
 export async function refreshRates(db, { get = defaultGet, now = Date.now } = {}) {
   const problems = [];
   let got = {};
-  try { got = ratesFromYahoo(JSON.parse(await get(RATE_URL))); } catch (e) { problems.push(`yahoo: ${String((e && e.message) || e).slice(0, 80)}`); }
-  if (!Object.keys(got).length) {
-    try {
-      const page = await get(GOOGLE_URL);
-      const v = Number((String(page).match(/data-last-price="([\d.]+)"/) || [])[1]) || priceFromGooglePage(page);
-      if (plausible(v)) got[jakartaDay(now())] = Math.round(v * 100) / 100;
-    } catch (e) { problems.push(`google: ${String((e && e.message) || e).slice(0, 80)}`); }
+  const since = new Date(now() - KEEP_DAYS * 86400000).toISOString().slice(0, 10);
+  // Free sources one after the other (Yahoo may answer "Too Many Requests"): the first that gives rates wins. The ECB series has the history too, Google's page only today.
+  const sources = [
+    ['yahoo', RATE_URL, (t) => ratesFromYahoo(JSON.parse(t))],
+    ['yahoo2', RATE_URL.replace('query1', 'query2'), (t) => ratesFromYahoo(JSON.parse(t))],
+    ['ecb', `https://api.frankfurter.dev/v1/${since}..?base=USD&symbols=IDR`, (t) => ratesFromFrankfurter(JSON.parse(t))],
+    ['google', GOOGLE_URL, (page) => { const v = Number((String(page).match(/data-last-price="([\d.]+)"/) || [])[1]) || priceFromGooglePage(page); return plausible(v) ? { [jakartaDay(now())]: Math.round(v * 100) / 100 } : {}; }],
+  ];
+  for (const [name, url, parse] of sources) {
+    try { got = parse(await get(url)); } catch (e) { problems.push(`${name}: ${String((e && e.message) || e).slice(0, 60)}`); }
+    if (Object.keys(got).length) break;
   }
   if (!Object.keys(got).length) {
     await put(db, 'fx_status', `ERROR ${stampOf(now())}: ${problems.join(' | ') || 'no rate found'}`).run();

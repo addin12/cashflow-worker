@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dueJobs, runJob } from '../src/daily.js';
-import { adjustFx, ratesFromYahoo, refreshRates, runFx } from '../src/fx.js';
+import { adjustFx, ratesFromFrankfurter, ratesFromYahoo, refreshRates, runFx } from '../src/fx.js';
 import { localD1 } from './d1shim.js';
 
 const DEC2 = Date.UTC(2026, 11, 2, 3, 0); // 2 Dec 10:00 in Jakarta
@@ -50,6 +50,17 @@ describe('reading the rates', () => {
     expect(Object.keys(kept)).toHaveLength(150);
     expect(kept['2026-12-02']).toBe(16200.5);
     expect(get('fx_status')).toMatch(/^ok 2026-12-02 03:00: 1 USD = Rp16200.5 \(2026-12-02\)$/);
+  });
+  it('the ECB series is read too (rates for weekdays; anything that is not a plausible rate is left out)', () => {
+    expect(ratesFromFrankfurter({ rates: { '2026-11-27': { IDR: 18378 }, '2026-11-28': { IDR: 12 }, '2026-11-30': { IDR: 18395.456 } } })).toEqual({ '2026-11-27': 18378, '2026-11-30': 18395.46 });
+    expect(ratesFromFrankfurter(null)).toEqual({});
+  });
+  it('when Yahoo answers "Too Many Requests" on both servers, the ECB series gives the history', async () => {
+    const urls = [];
+    const r = await refreshRates(db, { get: async (url) => { urls.push(url); if (url.includes('yahoo')) return 'Too Many Requests'; return JSON.stringify({ rates: { '2026-12-01': { IDR: 16300 }, '2026-12-02': { IDR: 16400 } } }); }, now: () => DEC2 });
+    expect(r.updated).toBe(2);
+    expect(urls.filter((u) => u.includes('yahoo'))).toHaveLength(2); // both Yahoo servers were tried first
+    expect(JSON.parse(get('fx_rates'))['2026-12-02']).toBe(16400);
   });
   it('when Yahoo does not answer, Google\'s page gives today\'s rate', async () => {
     const r = await refreshRates(db, { get: async (url) => { if (url.includes('yahoo')) throw new Error('HTTP 429'); return '<div data-last-price="16234.5">x</div>'; }, now: () => DEC2 });
