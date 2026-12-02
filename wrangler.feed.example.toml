@@ -4,6 +4,7 @@
 name = "cashflow-feed"
 main = "src/feed-worker.js"
 compatibility_date = "2026-10-01"
+preview_urls = false # no extra address for each version of the Worker: it is reached only by its own address
 
 [[d1_databases]]
 binding = "DB"

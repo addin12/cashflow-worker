@@ -4,6 +4,7 @@ name = "cashflow"
 account_id = "<your-account-id>"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
+preview_urls = false # no extra address for each version of the Worker: it is reached only by its own address
 
 # The app's database. Create it once: wrangler d1 create cashflow, then put its id here.
 [[d1_databases]]
